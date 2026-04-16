@@ -47,7 +47,8 @@ def is_cajero(): return current_user.role in ['admin','cajero']
 @login_required
 def home():
     productos = Producto.query.all()
-    return render_template('dashboard.html', productos=productos, user=current_user)
+    total_items = sum(p.cantidad for p in productos)
+    return render_template('dashboard.html', productos=productos, user=current_user, total_items=total_items)
 
 @app.route('/vender/<int:id>', methods=['POST'])
 @login_required
@@ -106,9 +107,38 @@ def logout():
 @login_required
 def venta():
     if not is_cajero(): return "No autorizado"
-
     producto = db.session.get(Producto, int(request.form['producto_id']))
     cantidad = int(request.form['cantidad'])
+    if producto and producto.cantidad >= cantidad:
+        producto.cantidad -= cantidad
+        db.session.add(Venta(total=producto.precio * cantidad))
+        db.session.commit()
+        flash(f'Venta registrada: {cantidad} x {producto.nombre}')
+    else:
+        flash('Stock insuficiente')
+    return redirect(url_for('home'))
+
+@app.route('/editar/<int:id>', methods=['POST'])
+@login_required
+def editar(id):
+    producto = db.session.get(Producto, id)
+    if producto:
+        producto.nombre = request.form['nombre']
+        producto.cantidad = int(request.form['cantidad'])
+        producto.precio = float(request.form['precio'])
+        db.session.commit()
+        flash('Producto actualizado')
+    return redirect(url_for('home'))
+
+@app.route('/eliminar/<int:id>', methods=['POST'])
+@login_required
+def eliminar(id):
+    producto = db.session.get(Producto, id)
+    if producto:
+        db.session.delete(producto)
+        db.session.commit()
+        flash('Producto eliminado')
+    return redirect(url_for('home'))
 
 if __name__ == '__main__':
     with app.app_context():
